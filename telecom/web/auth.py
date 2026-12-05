@@ -45,6 +45,8 @@ class MeResponse(BaseModel):
     role: str
     used_minutes_month: float
     monthly_audio_minutes: int
+    billing_mode: str = "fixed"
+    billing_status: str = "active"
 
 
 def _utc_now() -> datetime:
@@ -147,6 +149,8 @@ class AuthManager:
             role=principal.role,
             used_minutes_month=rounded_used,
             monthly_audio_minutes=monthly_limit,
+            billing_mode=tenant.billing_mode if tenant else "fixed",
+            billing_status=tenant.billing_status if tenant else "active",
         )
 
     def current_principal(self, request: Request) -> Principal:

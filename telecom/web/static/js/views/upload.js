@@ -10,8 +10,9 @@ import { navigate } from "../router.js";
 const MAX_UPLOAD_BYTES = 300 * 1024 * 1024; // 300 MB
 const DEFAULT_EXTENSIONS = [".mp3", ".wav", ".m4a", ".aac", ".ogg", ".flac", ".mp4", ".mkv", ".webm"];
 
-export function renderUpload({ config }) {
+export function renderUpload({ config, me }) {
   const v = view();
+  const billingSuspended = Boolean(me && me.billing_status && me.billing_status !== "active");
 
   let file = null;
   let consentGiven = false;
@@ -83,6 +84,9 @@ export function renderUpload({ config }) {
       "M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12",
     ];
 
+    const billingAlert = billingSuspended
+      ? h("div", { class: "alert", role: "alert" }, "O acesso da sua escola está suspenso por pendência de pagamento ou faturamento. Entre em contato com o administrador.")
+      : null;
     const errorAlert = errorMessage
       ? h("div", { class: "alert", role: "alert" }, errorMessage)
       : null;
@@ -208,7 +212,7 @@ export function renderUpload({ config }) {
       {
         type: "submit",
         class: "button button-primary button-block",
-        disabled: !file || !consentGiven || uploading,
+        disabled: billingSuspended || !file || !consentGiven || uploading,
       },
       uploading ? "Enviando gravação..." : "Transcrever a aula"
     );
@@ -226,6 +230,7 @@ export function renderUpload({ config }) {
           h("p", { class: "lead" }, "Envie a gravação de áudio ou vídeo da sua aula de inglês.")
         )
       ),
+      billingAlert,
       errorAlert,
       fileSection,
       h(

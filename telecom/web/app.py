@@ -14,6 +14,11 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 
+from telecom.accounts.billing import (
+    BillingInactiveError,
+    TenantKeyMissingError,
+    call_with_optional_api_key,
+)
 from telecom.accounts.models import Principal
 from telecom.asr.gemini import GeminiAPIError
 from telecom.diarization.factory import ENGINES
@@ -120,9 +125,19 @@ def create_app(
 
     @app.get("/api/v1/config", response_model=AppConfig)
     def config(principal: Principal = Depends(auth.current_principal)) -> AppConfig:
+        tenant_key: str | None = None
+        tenant_gemini_error: str | None = None
+        try:
+            tenant_key = service.resolve_gemini_key_for_tenant(principal.tenant_id)
+        except (BillingInactiveError, TenantKeyMissingError) as exc:
+            tenant_gemini_error = str(exc)
+
         engines = []
         for engine in ENGINES:
-            reason = engine_status(engine)
+            if engine == "gemini":
+                reason = tenant_gemini_error if tenant_gemini_error else (None if tenant_key else engine_status("gemini"))
+            else:
+                reason = engine_status(engine)
             label, description = ENGINE_LABELS[engine]
             engines.append(
                 EngineInfo(
@@ -130,7 +145,7 @@ def create_app(
                     available=reason is None, unavailable_reason=reason,
                 )
             )
-        gemini_ready = engine_status("gemini") is None
+        gemini_ready = tenant_gemini_error is None and (tenant_key is not None or engine_status("gemini") is None)
         return AppConfig(
             engines=engines,
             review_available=gemini_ready,
@@ -172,13 +187,20 @@ def create_app(
                 status_code=400,
                 detail=f"Motor de processamento '{engine}' desconhecido. Escolha um motor suportado.",
             )
-        reason = engine_status(engine)
+        try:
+            tenant_key = service.resolve_gemini_key_for_tenant(principal.tenant_id) if (engine == "gemini" or review) else None
+        except BillingInactiveError as exc:
+            raise HTTPException(status_code=402, detail=str(exc)) from exc
+        except TenantKeyMissingError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+        reason = None if (engine == "gemini" and tenant_key) else engine_status(engine)
         if reason:
             raise HTTPException(
                 status_code=400,
                 detail=f"O motor '{engine}' está indisponível: {reason}. Selecione outro motor de transcrição.",
             )
-        if review and engine_status("gemini"):
+        if review and not tenant_key and engine_status("gemini"):
             raise HTTPException(
                 status_code=400,
                 detail="A revisão por inteligência artificial requer a chave do Gemini configurada. Ajuste as variáveis de ambiente.",
@@ -191,6 +213,10 @@ def create_app(
                 JobOptions(engine, compact_silence, review),
                 consent=consent,
             )
+        except BillingInactiveError as exc:
+            raise HTTPException(status_code=402, detail=str(exc)) from exc
+        except TenantKeyMissingError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
         except ConcurrencyLimitError as exc:
             raise HTTPException(status_code=429, detail=str(exc)) from exc
         except QuotaExceededError as exc:
@@ -218,6 +244,10 @@ def create_app(
         _find(service, principal, session_id)
         try:
             updated = service.retry(principal, session_id)
+        except BillingInactiveError as exc:
+            raise HTTPException(status_code=402, detail=str(exc)) from exc
+        except TenantKeyMissingError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
         except (ConcurrencyLimitError, QuotaExceededError) as exc:
             raise HTTPException(status_code=429, detail=str(exc)) from exc
         except ValueError as exc:
@@ -267,14 +297,21 @@ def create_app(
                 status_code=409,
                 detail="A transcrição da aula ainda não foi finalizada. Aguarde o término do áudio para gerar o material.",
             )
-        if lesson_writer_factory is None or engine_status("gemini"):
+        try:
+            tenant_key = service.resolve_gemini_key_for_tenant(principal.tenant_id)
+        except BillingInactiveError as exc:
+            raise HTTPException(status_code=402, detail=str(exc)) from exc
+        except TenantKeyMissingError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+        if lesson_writer_factory is None or (tenant_key is None and engine_status("gemini")):
             raise HTTPException(
                 status_code=400,
                 detail="A geração de materiais pedagógicos requer o Gemini configurado. Adicione a chave GEMINI_API_KEY no arquivo .env.",
             )
         try:
             req = body.to_request()
-            writer = lesson_writer_factory()
+            writer = call_with_optional_api_key(lesson_writer_factory, api_key=tenant_key)
             lesson = writer.write(_segments(job), req)
         except GeminiAPIError as exc:
             raise HTTPException(status_code=exc.status_code or 502, detail=str(exc)) from exc

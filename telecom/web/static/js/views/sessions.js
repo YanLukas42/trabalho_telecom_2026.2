@@ -84,9 +84,14 @@ export function renderSessions({ me, onNavigate }) {
       "M3 6h18M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2",
     ];
 
-    const quotaText = me
-      ? `${Math.round(me.used_minutes_month || 0)} de ${me.monthly_audio_minutes} minutos usados este mês`
-      : "";
+    const usedMin = Math.round(me?.used_minutes_month || 0);
+    const billingSuspended = Boolean(me && me.billing_status && me.billing_status !== "active");
+    let quotaText = "";
+    if (me) {
+      quotaText = me.billing_mode === "usage" && me.monthly_audio_minutes === 0
+        ? `${usedMin} minutos usados este mês (cobrança por uso)`
+        : `${usedMin} de ${me.monthly_audio_minutes} minutos usados este mês`;
+    }
 
     const head = h(
       "div",
@@ -99,20 +104,26 @@ export function renderSessions({ me, onNavigate }) {
           ? h("p", { class: "hint", style: { marginTop: "4px", fontWeight: "600" } }, quotaText)
           : null
       ),
-      h(
-        "a",
-        {
-          class: "button button-primary",
-          href: "#/nova",
-          onClick: (e) => {
-            e.preventDefault();
-            cleanup();
-            navigate("/nova");
-          },
-        },
-        "Nova aula"
-      )
+      billingSuspended
+        ? null
+        : h(
+            "a",
+            {
+              class: "button button-primary",
+              href: "#/nova",
+              onClick: (e) => {
+                e.preventDefault();
+                cleanup();
+                navigate("/nova");
+              },
+            },
+            "Nova aula"
+          )
     );
+
+    const billingBanner = billingSuspended
+      ? h("div", { class: "alert", role: "alert", style: { marginBottom: "20px" } }, "O acesso da sua escola está suspenso por pendência de pagamento ou faturamento. Entre em contato com o administrador.")
+      : null;
 
     let content;
     if (loading && sessions.length === 0) {
@@ -305,7 +316,7 @@ export function renderSessions({ me, onNavigate }) {
       content = h("ul", { style: { listStyle: "none", padding: "0", margin: "0" } }, items);
     }
 
-    v.replaceChildren(head, content);
+    v.replaceChildren(head, billingBanner, content);
   }
 
   loadSessions();

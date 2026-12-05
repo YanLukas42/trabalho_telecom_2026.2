@@ -16,6 +16,11 @@ class Tenant:
     name: str
     monthly_audio_minutes: int = 300  # Cota mensal em minutos de áudio
     created_at: str = ""
+    billing_mode: str = "fixed"       # "fixed" | "usage"
+    billing_status: str = "active"    # "active" | "suspended"
+    billing_email: str | None = None
+    gcp_project_id: str | None = None
+    gemini_api_key_env: str | None = None
 
     def __post_init__(self) -> None:
         if not self.created_at:

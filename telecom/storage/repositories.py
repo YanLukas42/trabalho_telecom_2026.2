@@ -138,68 +138,36 @@ class SessionRepository:
             )
 
     def attach_results(
-        self,
-        tenant_id: str,
-        session_id: str,
-        paths: dict[str, str],
-        audio_seconds: float = 0.0,
-        finished_at: float | None = None,
+        self, tenant_id: str, session_id: str, paths: dict[str, str],
+        audio_seconds: float = 0.0, finished_at: float | None = None,
     ) -> None:
         fin_at = finished_at or datetime.now(timezone.utc).timestamp()
         with self._db.connection() as conn:
             conn.execute(
                 """
-                UPDATE class_sessions
-                SET status = 'done',
-                    report_json_path = ?,
-                    report_md_path = ?,
-                    words_json_path = ?,
-                    audio_seconds = ?,
-                    finished_at = ?
+                UPDATE class_sessions SET status = 'done', report_json_path = ?, report_md_path = ?,
+                    words_json_path = ?, audio_seconds = ?, finished_at = ?
                 WHERE tenant_id = ? AND id = ?
                 """,
-                (
-                    paths.get("report_json"),
-                    paths.get("report_md"),
-                    paths.get("words_json"),
-                    audio_seconds,
-                    fin_at,
-                    tenant_id,
-                    session_id,
-                ),
+                (paths.get("report_json"), paths.get("report_md"), paths.get("words_json"), audio_seconds, fin_at, tenant_id, session_id),
             )
 
     def attach_lesson(self, tenant_id: str, session_id: str, lesson_data: dict[str, Any]) -> None:
         with self._db.connection() as conn:
-            conn.execute(
-                "UPDATE class_sessions SET lesson_json = ? WHERE tenant_id = ? AND id = ?",
-                (json.dumps(lesson_data), tenant_id, session_id),
-            )
+            conn.execute("UPDATE class_sessions SET lesson_json = ? WHERE tenant_id = ? AND id = ?", (json.dumps(lesson_data), tenant_id, session_id))
 
     def attach_participants(self, tenant_id: str, session_id: str, participants: list[dict[str, Any]]) -> None:
         with self._db.connection() as conn:
-            conn.execute(
-                "UPDATE class_sessions SET participants_json = ? WHERE tenant_id = ? AND id = ?",
-                (json.dumps(participants), tenant_id, session_id),
-            )
+            conn.execute("UPDATE class_sessions SET participants_json = ? WHERE tenant_id = ? AND id = ?", (json.dumps(participants), tenant_id, session_id))
 
     def delete(self, tenant_id: str, session_id: str) -> bool:
         with self._db.connection() as conn:
-            cursor = conn.execute(
-                "DELETE FROM class_sessions WHERE tenant_id = ? AND id = ?",
-                (tenant_id, session_id),
-            )
+            cursor = conn.execute("DELETE FROM class_sessions WHERE tenant_id = ? AND id = ?", (tenant_id, session_id))
             return cursor.rowcount > 0
 
     def recover_active_on_startup(self) -> int:
         with self._db.connection() as conn:
-            cursor = conn.execute(
-                """
-                UPDATE class_sessions
-                SET status = 'failed', error = 'servidor reiniciou, envie de novo'
-                WHERE status IN ('queued', 'processing')
-                """
-            )
+            cursor = conn.execute("UPDATE class_sessions SET status = 'failed', error = 'servidor reiniciou, envie de novo' WHERE status IN ('queued', 'processing')")
             return cursor.rowcount
 
     @staticmethod
@@ -242,22 +210,41 @@ class UserRepository:
     def __init__(self, db: Database) -> None:
         self._db = db
 
+    @staticmethod
+    def _row_to_tenant(row: Any) -> Tenant:
+        keys = row.keys()
+        return Tenant(
+            id=row["id"], name=row["name"], monthly_audio_minutes=row["monthly_audio_minutes"], created_at=row["created_at"],
+            billing_mode=row["billing_mode"] if "billing_mode" in keys else "fixed",
+            billing_status=row["billing_status"] if "billing_status" in keys else "active",
+            billing_email=row["billing_email"] if "billing_email" in keys else None,
+            gcp_project_id=row["gcp_project_id"] if "gcp_project_id" in keys else None,
+            gemini_api_key_env=row["gemini_api_key_env"] if "gemini_api_key_env" in keys else None,
+        )
+
     def get_tenant(self, tenant_id: str) -> Tenant | None:
         with self._db.connection() as conn:
             row = conn.execute("SELECT * FROM tenants WHERE id = ?", (tenant_id,)).fetchone()
-            if not row:
-                return None
-            return Tenant(id=row["id"], name=row["name"], monthly_audio_minutes=row["monthly_audio_minutes"], created_at=row["created_at"])
+            return self._row_to_tenant(row) if row else None
+
+    def list_tenants(self) -> list[Tenant]:
+        with self._db.connection() as conn:
+            rows = conn.execute("SELECT * FROM tenants ORDER BY created_at ASC").fetchall()
+            return [self._row_to_tenant(r) for r in rows]
 
     def save_tenant(self, tenant: Tenant) -> None:
         with self._db.connection() as conn:
             conn.execute(
                 """
-                INSERT INTO tenants (id, name, monthly_audio_minutes, created_at)
-                VALUES (?, ?, ?, ?)
-                ON CONFLICT(id) DO UPDATE SET name = excluded.name, monthly_audio_minutes = excluded.monthly_audio_minutes;
+                INSERT INTO tenants (id, name, monthly_audio_minutes, created_at, billing_mode, billing_status, billing_email, gcp_project_id, gemini_api_key_env)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                    name = excluded.name, monthly_audio_minutes = excluded.monthly_audio_minutes,
+                    billing_mode = excluded.billing_mode, billing_status = excluded.billing_status,
+                    billing_email = excluded.billing_email, gcp_project_id = excluded.gcp_project_id,
+                    gemini_api_key_env = excluded.gemini_api_key_env;
                 """,
-                (tenant.id, tenant.name, tenant.monthly_audio_minutes, tenant.created_at),
+                (tenant.id, tenant.name, tenant.monthly_audio_minutes, tenant.created_at, tenant.billing_mode, tenant.billing_status, tenant.billing_email, tenant.gcp_project_id, tenant.gemini_api_key_env),
             )
 
     def get_user_by_email(self, email: str) -> User | None:
@@ -361,6 +348,19 @@ class UsageRepository:
                 (tenant_id,),
             ).fetchone()
             return {"total_audio_seconds": float(row["total_seconds"]), "total_tokens": int(row["total_tokens"])}
+
+    def get_period_summary(self, tenant_id: str, since_iso: str, until_iso: str) -> dict[str, Any]:
+        """Resumo de áudio e tokens do tenant no intervalo [since_iso, until_iso)."""
+        with self._db.connection() as conn:
+            rows = conn.execute(
+                "SELECT kind, COALESCE(SUM(audio_seconds), 0.0) AS audio_seconds, COALESCE(SUM(tokens), 0) AS tokens FROM usage_events WHERE tenant_id = ? AND at >= ? AND at < ? GROUP BY kind",
+                (tenant_id, since_iso, until_iso),
+            ).fetchall()
+        by_kind = {r["kind"]: r for r in rows}
+        tx = int(by_kind["transcription"]["tokens"]) if "transcription" in by_kind else 0
+        ls = int(by_kind["lesson"]["tokens"]) if "lesson" in by_kind else 0
+        audio = float(by_kind["transcription"]["audio_seconds"]) if "transcription" in by_kind else 0.0
+        return {"audio_seconds": audio, "transcription_tokens": tx, "lesson_tokens": ls, "total_tokens": tx + ls}
 
 
 class AuditRepository:

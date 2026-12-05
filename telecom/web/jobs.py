@@ -7,6 +7,7 @@ Persiste sessões via SessionRepository injetado e isola arquivos por tenant.
 
 import json
 import logging
+import os
 import re
 import shutil
 import time
@@ -18,6 +19,13 @@ from enum import Enum
 from pathlib import Path
 from typing import Any, BinaryIO, Callable
 
+from telecom import settings
+from telecom.accounts.billing import (
+    call_with_optional_api_key,
+    check_tenant_active,
+    quota_applies,
+    resolve_tenant_gemini_key,
+)
 from telecom.accounts.models import Principal
 from telecom.audio.ffmpeg import FFmpegError, probe_duration
 from telecom.diarization.factory import ENGINES
@@ -111,14 +119,10 @@ PipelineFactory = Callable[[JobOptions, Path], DiarizationPipeline]
 
 class JobService:
     def __init__(
-        self,
-        pipeline_factory: PipelineFactory,
-        session_repo: SessionRepository,
-        base_dir: Path = TENANTS_DIR,
-        executor: Executor | None = None,
+        self, pipeline_factory: PipelineFactory, session_repo: SessionRepository,
+        base_dir: Path = TENANTS_DIR, executor: Executor | None = None,
         duration_prober: DurationProber | None = None,
-        user_repo: UserRepository | None = None,
-        usage_repo: UsageRepository | None = None,
+        user_repo: UserRepository | None = None, usage_repo: UsageRepository | None = None,
     ):
         self._pipeline_factory = pipeline_factory
         self._repo = session_repo
@@ -138,6 +142,7 @@ class JobService:
     ) -> Job:
         """Grava o upload sob o diretório do tenant e agenda o processamento respeitando limites."""
         self._enforce_concurrency(principal)
+        self._enforce_billing(principal.tenant_id, options.engine)
         safe_name = sanitize_filename(file_name)
         if Path(safe_name).suffix.lower() not in MEDIA_EXTENSIONS:
             raise ValueError(f"Formato não suportado. Use um destes: {', '.join(MEDIA_EXTENSIONS)}")
@@ -201,6 +206,7 @@ class JobService:
         if not job.source.is_file():
             raise ValueError("O arquivo de áudio desta aula não está mais disponível no servidor. Envie a gravação novamente.")
         self._enforce_concurrency(principal)
+        self._enforce_billing(principal.tenant_id, job.options.engine)
         self._enforce_quota(principal, job.audio_seconds or 0.0)
         self._repo.update_status(principal.tenant_id, session_id, JobStatus.QUEUED.value, error=None, started_at=time.time())
         self._executor.submit(self._run, principal.tenant_id, session_id)
@@ -215,11 +221,25 @@ class JobService:
         if self._repo.count_active(principal.tenant_id) >= MAX_ACTIVE_PER_TENANT:
             raise ConcurrencyLimitError("Sua escola já possui 2 aulas em processamento. Espere a aula anterior terminar.")
 
+    def resolve_gemini_key_for_tenant(self, tenant_id: str) -> str | None:
+        """Valida status ativo da escola e resolve a chave Gemini configurada no ambiente."""
+        tenant = self._user_repo.get_tenant(tenant_id)
+        return resolve_tenant_gemini_key(tenant, settings.GEMINI_API_KEY, os.getenv)
+
+    def _enforce_billing(self, tenant_id: str, engine: str) -> str | None:
+        tenant = self._user_repo.get_tenant(tenant_id)
+        if engine == "gemini":
+            return resolve_tenant_gemini_key(tenant, settings.GEMINI_API_KEY, os.getenv)
+        check_tenant_active(tenant)
+        return None
+
     def _enforce_quota(self, principal: Principal, duration_sec: float, cleanup_dir: Path | None = None) -> None:
+        tenant = self._user_repo.get_tenant(principal.tenant_id)
+        if not quota_applies(tenant):
+            return
         now = datetime.now(timezone.utc)
         month_start = datetime(now.year, now.month, 1, tzinfo=timezone.utc).isoformat()
         used_minutes = self._usage_repo.get_monthly_audio_minutes(principal.tenant_id, month_start)
-        tenant = self._user_repo.get_tenant(principal.tenant_id)
         monthly_limit = tenant.monthly_audio_minutes if tenant else 300
         if used_minutes + (duration_sec / 60.0) > monthly_limit:
             next_m = 1 if now.month == 12 else now.month + 1
@@ -290,7 +310,9 @@ class JobService:
         session_dir = self._session_dir(tenant_id, session_id)
 
         try:
-            pipeline = self._pipeline_factory(job.options, session_dir)
+            needs_gemini = job.options.engine == "gemini" or job.options.review
+            api_key = self._enforce_billing(tenant_id, "gemini" if needs_gemini else job.options.engine)
+            pipeline = call_with_optional_api_key(self._pipeline_factory, job.options, session_dir, api_key=api_key)
             outputs = pipeline.run(job.source)
         except FFmpegError as exc:
             logger.warning("Job %s falhou no processamento de áudio (FFmpeg)", session_id)
@@ -299,25 +321,15 @@ class JobService:
                 if "tempo limite" in str(exc)
                 else "Não foi possível processar o arquivo de áudio (erro FFmpeg). Verifique se o arquivo é válido e tente novamente."
             )
-            self._repo.update_status(
-                tenant_id, session_id, JobStatus.FAILED.value, error=msg, finished_at=time.time()
-            )
+            self._repo.update_status(tenant_id, session_id, JobStatus.FAILED.value, error=msg, finished_at=time.time())
         except ValueError as exc:
             logger.warning("Job %s falhou no processamento", session_id)
-            self._repo.update_status(
-                tenant_id, session_id, JobStatus.FAILED.value, error=str(exc), finished_at=time.time()
-            )
+            self._repo.update_status(tenant_id, session_id, JobStatus.FAILED.value, error=str(exc), finished_at=time.time())
         except Exception:
             logger.exception("Job %s falhou com erro inesperado", session_id)
-            self._repo.update_status(
-                tenant_id, session_id, JobStatus.FAILED.value, error=UNEXPECTED_ERROR_MESSAGE, finished_at=time.time()
-            )
+            self._repo.update_status(tenant_id, session_id, JobStatus.FAILED.value, error=UNEXPECTED_ERROR_MESSAGE, finished_at=time.time())
         else:
-            paths = {
-                "report_json": str(outputs.report_json),
-                "report_md": str(outputs.report_md),
-                "words_json": str(outputs.words_json),
-            }
+            paths = {"report_json": str(outputs.report_json), "report_md": str(outputs.report_md), "words_json": str(outputs.words_json)}
             duration = float(outputs.payload.get("duracao_original_segundos", 0.0))
             tokens = int(outputs.payload.get("metricas_tokens", {}).get("total_tokens", 0))
             self._repo.attach_results(tenant_id, session_id, paths, audio_seconds=duration, finished_at=time.time())
@@ -347,41 +359,23 @@ class JobService:
                     payload = json.loads(rep_json.read_text(encoding="utf-8"))
                 except Exception:
                     payload = {}
-            outputs = DiarizationOutputs(
-                payload=payload,
-                report_json=rep_json,
-                report_md=rep_md,
-                words_json=w_json,
-                words=None,  # type: ignore[arg-type]
-            )
+            outputs = DiarizationOutputs(payload=payload, report_json=rep_json, report_md=rep_md, words_json=w_json, words=None)  # type: ignore[arg-type]
 
-        lesson = None
-        if data.get("lesson_json"):
-            lesson = LessonMaterials.model_validate(data["lesson_json"])
-
+        lesson = LessonMaterials.model_validate(data["lesson_json"]) if data.get("lesson_json") else None
         opts = data.get("options_json") or {}
         orig_name = opts.get("original_filename") or data.get("original_filename") or file_name
 
         return Job(
-            id=session_id,
-            file_name=orig_name,
-            source=source,
+            id=session_id, file_name=orig_name, source=source,
             options=JobOptions(
                 engine=opts.get("engine", data.get("engine", "gemini")),
                 compact_silence=bool(opts.get("compact_silence", data.get("compact_silence", False))),
                 review=bool(opts.get("review", data.get("review", False))),
             ),
-            status=JobStatus(data["status"]),
-            created_at=data.get("started_at") or 0.0,
-            started_at=data.get("started_at"),
-            finished_at=data.get("finished_at"),
-            error=data.get("error"),
-            outputs=outputs,
-            lesson=lesson,
-            participants=data.get("participants_json"),
-            audio_seconds=data.get("audio_seconds"),
-            tenant_id=tenant_id,
-            teacher_id=data.get("teacher_id", ""),
+            status=JobStatus(data["status"]), created_at=data.get("started_at") or 0.0,
+            started_at=data.get("started_at"), finished_at=data.get("finished_at"), error=data.get("error"),
+            outputs=outputs, lesson=lesson, participants=data.get("participants_json"),
+            audio_seconds=data.get("audio_seconds"), tenant_id=tenant_id, teacher_id=data.get("teacher_id", ""),
         )
 
 

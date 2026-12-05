@@ -90,6 +90,14 @@ MIGRATIONS: Sequence[str] = (
     );
     CREATE INDEX IF NOT EXISTS idx_login_attempts_email ON login_attempts(email, at);
     """,
+    # V2: Faturamento e projeto Google Cloud / chave isolada por tenant (SG-04)
+    """
+    ALTER TABLE tenants ADD COLUMN billing_mode TEXT NOT NULL DEFAULT 'fixed';
+    ALTER TABLE tenants ADD COLUMN billing_status TEXT NOT NULL DEFAULT 'active';
+    ALTER TABLE tenants ADD COLUMN billing_email TEXT;
+    ALTER TABLE tenants ADD COLUMN gcp_project_id TEXT;
+    ALTER TABLE tenants ADD COLUMN gemini_api_key_env TEXT;
+    """,
 )
 
 

@@ -31,14 +31,14 @@ DEFAULT_PORT = 8000
 CLASS_LANGUAGE = "en"
 
 
-def build_lesson_writer() -> LessonWriter:
-    return GeminiLessonWriter(GeminiClient())
+def build_lesson_writer(api_key: str | None = None) -> LessonWriter:
+    return GeminiLessonWriter(GeminiClient(api_key=api_key))
 
 
-def build_pipeline(options: JobOptions, output_dir: Path) -> DiarizationPipeline:
-    reviewer = GeminiReviewer(GeminiClient()) if options.review else None
+def build_pipeline(options: JobOptions, output_dir: Path, api_key: str | None = None) -> DiarizationPipeline:
+    reviewer = GeminiReviewer(GeminiClient(api_key=api_key)) if options.review else None
     return DiarizationPipeline(
-        build_diarizer(options.engine, language=CLASS_LANGUAGE, prompt=build_class_prompt()),
+        build_diarizer(options.engine, api_key=api_key, language=CLASS_LANGUAGE, prompt=build_class_prompt()),
         DiarizationOptions(codec=DEFAULT_CODEC[options.engine], compact_silence=options.compact_silence),
         output_dir=output_dir,
         reviewer=reviewer,

@@ -187,7 +187,7 @@ async function handleRoute() {
       break;
 
     case "upload":
-      renderUpload({ config: state.config });
+      renderUpload({ config: state.config, me: state.user });
       break;
 
     case "session":

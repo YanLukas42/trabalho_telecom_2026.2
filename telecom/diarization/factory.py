@@ -29,6 +29,7 @@ def build_diarizer(
     engine: str,
     *,
     model: str | None = None,
+    api_key: str | None = None,
     whisper_model: str = "small",
     device: str = "cpu",
     language: str = "pt",
@@ -40,7 +41,7 @@ def build_diarizer(
     if engine == "gemini":
         from telecom.diarization.transcriber import GeminiDiarizer
 
-        return GeminiDiarizer(GeminiClient(model=model), prompt=prompt)
+        return GeminiDiarizer(GeminiClient(api_key=api_key, model=model), prompt=prompt)
 
     if engine != "pyannote":
         raise ValueError(f"Motor desconhecido: {engine}")

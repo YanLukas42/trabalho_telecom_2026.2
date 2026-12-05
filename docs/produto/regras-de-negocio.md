@@ -72,6 +72,7 @@ As histórias que dependem de cada regra estão em [historias-de-usuario.md](his
 | RN-34 | Cada escola tem cota mensal (`monthly_audio_minutes`) verificada antes do envio (`429` com data de renovação), com registro em `usage_events` após transcrição e geração de material. | `JobService.submit`, `UsageRepository`, `create_lesson` | aplicada |
 | RN-35 | Excluir uma aula exige confirmação na tela e apaga a linha no banco, a pasta em `output/tenants/<tenant_id>/sessions/<session_id>/` e registra evento em `audit_log` (LGPD). | `delete_session`, `AuditRepository`, `js/views/sessions.js`, `js/views/session.js` | aplicada |
 | RN-36 | O professor pode editar o material antes de imprimir (enunciado, opções, resposta esperada, remoção de erro e de atividade), validado contra `LessonMaterials` via `PUT /api/v1/sessions/{id}/lesson`. | `update_lesson`, `js/views/sheets.js` | aplicada |
+| RN-37 | Cada escola possui modo de cobrança (`fixed` com cota mensal ou `usage` via projeto Google Cloud/AI Studio vinculado ao cartão do cliente e cota livre com `0`), status de pagamento (`active` ou `suspended`, que bloqueia novos envios e geração de material com `402`) e referência de variável de ambiente (`gemini_api_key_env` no `.env`, sem segredo no SQLite e sem fallback global no modo `usage`). | `accounts/billing.py`, `cli/admin.py`, `JobService`, `app.py` | aplicada |
 
 ## Mensagens
 
@@ -87,4 +88,4 @@ Pontos que o produto ainda precisa decidir para as fases seguintes:
 1. **Retenção automática.** O professor já pode excluir manualmente uma aula e seus arquivos (RN-35); falta definir o prazo automático de expiração e purga de gravações antigas.
 2. **Aula individual.** Com um único aluno, o professor e o aluno às vezes se confundem na diarização. É preciso um caminho para corrigir falas atribuídas à pessoa errada.
 3. **Outros idiomas.** O prompt, os níveis (CEFR) e a identidade assumem inglês. Espanhol ou francês exigem revisão.
-4. **Planos pagos e cobrança externa.** A cota mensal por escola (RN-34) já funciona no MVP local; integração com cobrança/faturamento fica para depois do MVP.
+4. **Automação de pagamentos externos.** O controle por escola (`fixed`/`usage`, chave isolada no `.env`, `active`/`suspended` e `usage-report` via CLI, RN-37) já funciona; suspensão automática via gateway de pagamento (*webhooks*) fica para depois do MVP.
