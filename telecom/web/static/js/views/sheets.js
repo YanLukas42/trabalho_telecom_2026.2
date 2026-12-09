@@ -4,7 +4,7 @@
    Permite gerar material com IA, editar erros e exercícios (US-13) e imprimir em PDF. */
 
 import { api } from "../api.js";
-import { h, view } from "../dom.js";
+import { h, mount, view } from "../dom.js";
 import { printDocuments } from "../print.js";
 import { navigate } from "../router.js";
 
@@ -315,7 +315,7 @@ export function renderSheets({ id }) {
       content = h("div", {}, actionButtons, sheetsList);
     }
 
-    v.replaceChildren(navTabs, errorAlert, successAlert, content);
+    mount(v, navTabs, errorAlert, successAlert, content);
   }
 
   loadData();

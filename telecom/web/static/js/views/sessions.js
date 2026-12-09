@@ -3,7 +3,7 @@
 /* Pauta: tela principal "Minhas aulas" (#/). */
 
 import { api } from "../api.js";
-import { h, svgIcon, view } from "../dom.js";
+import { h, mount, svgIcon, view } from "../dom.js";
 import { formatDate, formatDuration } from "../format.js";
 import { navigate } from "../router.js";
 
@@ -316,7 +316,7 @@ export function renderSessions({ me, onNavigate }) {
       content = h("ul", { style: { listStyle: "none", padding: "0", margin: "0" } }, items);
     }
 
-    v.replaceChildren(head, billingBanner, content);
+    mount(v, head, billingBanner, content);
   }
 
   loadSessions();

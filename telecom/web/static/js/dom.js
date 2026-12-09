@@ -53,3 +53,9 @@ export function topbar() {
 export function clear(el) {
   if (el) el.replaceChildren();
 }
+
+export function mount(el, ...children) {
+  if (!el) return;
+  const clean = children.flat(Infinity).filter((c) => c !== null && c !== undefined && c !== false);
+  el.replaceChildren(...clean);
+}
