@@ -7,68 +7,57 @@ Esta identidade nasce desse objeto: a folha de papel que o professor corrige, en
 A fonte única dos valores é [`telecom/web/static/styles.css`](../../telecom/web/static/styles.css). Este documento explica
 as escolhas e as regras de uso. Se os dois divergirem, o CSS vale e este arquivo deve ser corrigido.
 
-## Conceito: o caderno do professor
+## Conceito: o fichário do professor
 
-Papel branco sobre uma mesa clara, tinta azul, e uma caneta vermelha que só aparece para corrigir. Três ideias sustentam tudo:
+Mesa verde-água, uma folha branca de fichário e abas coloridas na borda. As seções do produto são as abas, cada aluno
+tem uma cor fixa, e a caneta vermelha continua só para corrigir.
 
-1. **A página é o produto.** O que o professor imprime é a folha. A tela usa a mesma linguagem: papel, margem, linhas.
-2. **O vermelho é caneta, não alarme.** Aparece apenas onde há correção de inglês. Nunca em botões, ícones ou erros do sistema
-   (esses usam outro tom, ver Cor). Assim, vermelho na tela sempre significa "um aluno errou aqui, e esta é a forma certa".
-3. **Corrigir é ensinar.** A correção é escrita acima do trecho, como o professor faria no caderno, em vez de ser sublinhada
-   e punida.
-
-O nome vem de *pauta*: as linhas do caderno e também o roteiro de uma aula.
+1. **A página é o produto.** O que o professor imprime é a folha; a tela é a mesma folha dentro do fichário.
+2. **Abas fazem trabalho.** Na lista de aulas filtram por situação; dentro de uma aula levam a Aula, Atividades e Próxima aula.
+3. **O vermelho é caneta, não alarme.** Só aparece onde há correção de inglês. Nunca em botões ou erros do sistema.
 
 ## Marca
 
-O símbolo é uma folha de caderno: três linhas pautadas e a margem vermelha à esquerda. A margem é a mesma linha que corta a
-lateral de toda folha de atividades na interface, então o símbolo e o produto se reconhecem.
+O símbolo é uma folha pautada com três abas de fichário. As três linhas são a *pauta*.
 
 | Arquivo | Uso |
 |---|---|
 | [`marca-pauta.svg`](marca-pauta.svg) | Padrão, sobre fundo claro |
-| [`marca-pauta-sobre-escuro.svg`](marca-pauta-sobre-escuro.svg) | Sobre a tinta azul (a barra superior do app) |
-| [`marca-pauta-mono.svg`](marca-pauta-mono.svg) | Impressão em preto e branco, carimbo, fax. A margem vira pontilhado para não depender de cor |
+| [`marca-pauta-sobre-escuro.svg`](marca-pauta-sobre-escuro.svg) | Sobre o verde da barra superior |
+| [`marca-pauta-mono.svg`](marca-pauta-mono.svg) | Impressão em preto e branco |
 
 **Assinatura (logotipo):** o símbolo seguido de "Pauta" em Bricolage Grotesque 700, caixa mista, espaçamento −0,02em,
 com um espaço entre os dois igual a 0,35 da altura do símbolo.
 
 **Área de respeito:** meia altura do símbolo em todos os lados. **Tamanho mínimo:** 16 px na tela, 6 mm no papel.
 
-**Não faça:** esticar ou girar o símbolo; trocar o vermelho da margem por outra cor; colocar a margem à direita; escrever o
-nome em caixa alta; pôr sombra, brilho ou gradiente; usar o vermelho do símbolo como cor de botão.
+**Não faça:** esticar ou girar o símbolo; trocar a ordem das abas; escrever o nome em caixa alta; pôr sombra ou gradiente.
 
 ## Cor
 
-Seis cores de base e uma regra de papel para cada uma.
+Paleta pedida pelo usuário, com tons escuros derivados para texto. Os valores ficam em `styles.css`.
 
 | Nome | Valor | Papel |
 |---|---|---|
-| Tinta | `#1b2559` | Texto, títulos, botões principais, a barra superior |
-| Papel | `#ffffff` | Folhas, cartões, campos |
-| Mesa | `#e9eef4` | Fundo da página, atrás do papel |
-| Caneta | `#c8243a` | **Só correção de erro de inglês** e a margem da folha |
-| Marca-texto | `#ffe066` | Destaque de busca e tópicos a retomar |
-| Acerto | `#1f7a4d` | Resposta certa, gabarito, ponto forte do aluno |
+| Mesa (verde-água) | `#b1c9c3` | Fundo da página |
+| Lombada (verde) | `#576f56` | Barra superior e botões principais |
+| Azul-petróleo | `#4f828f` | Aba do login e detalhes do logo |
+| Mostarda | `#e4b85d` | Aba, avisos, item ativo da barra |
+| Rosa | `#cd9280` | Aba e borda de erro do sistema |
+| Laranja | `#d7945d` | Aba |
+| Areia | `#e0d4b9` | Pautas, bordas e aba |
+| Papel | `#ffffff` | Folhas e campos |
+| Tinta | `#1f2b25` | Texto |
+| Caneta | `#b3261e` | **Só correção de erro de inglês** |
 
-Apoio: tinta suave `#4a5380` (texto secundário), linha `#c9d6ea` e `#9fb3d6` (pautas e bordas), foco `#2f5bea`
-(anel de foco), caneta suave `#fdeceb` (fundo de aviso de erro do sistema), acerto suave `#e4f4ec`.
-
-**Falantes** (seis tons, sem vermelho): `#2f5bea`, `#0e7f86`, `#7b3fc4`, `#b25a00`, `#a82d78`, `#56751c`. A cor identifica a
-pessoa na transcrição e nunca carrega sentido de certo ou errado.
-
-**Erros do sistema** (envio falhou, servidor fora do ar) usam caneta suave de fundo e texto vermelho escuro `#8d1424`, dentro
-de uma caixa. Não usam o vermelho de correção solto sobre o papel.
-
-**Contraste medido (WCAG):** tinta sobre papel 14,4:1; tinta sobre mesa 12,4:1; tinta suave sobre papel 7,4:1; caneta sobre
-papel 5,6:1; acerto sobre papel 5,3:1; texto escuro sobre caneta suave 8,1:1; tinta sobre marca-texto 11,1:1. Todos os seis tons
-de falante passam de 4,5:1 sobre o papel. Não há tema escuro: o visual de papel depende do fundo claro.
+Cada aluno recebe, pela ordem da primeira fala, um tom escurecido da paleta (`--s0` a `--s5`), igual em todas as telas.
+Não há tema escuro.
 
 ## Tipografia
 
 Duas famílias com funções bem diferentes.
 
-- **Bricolage Grotesque 600/700** nos títulos, nas abas e na assinatura. Tem personalidade nas formas e entrelinha apertada.
+- **Bricolage Grotesque 600/700** nos títulos e na assinatura (as abas usam Atkinson). Tem personalidade nas formas e entrelinha apertada.
 - **Atkinson Hyperlegible Next 400/600/700** em todo o resto. Foi desenhada para distinguir letras parecidas, o que importa
   quando o aluno lê um enunciado em inglês numa folha impressa.
 
@@ -76,7 +65,7 @@ Ambas vêm do Google Fonts. Sem internet, caem para a fonte do sistema e a inter
 
 | Uso | Tamanho | Peso | Observação |
 |---|---|---|---|
-| Título de página | 30 px (24 em telas estreitas) | 700 | Bricolage, −0,015em |
+| Título de página | 36 px (24 em telas estreitas) | 700 | Bricolage, −0,015em |
 | Título de seção | 22 px | 700 | Bricolage |
 | Nome na folha | 24 px | 700 | Bricolage |
 | Subtítulo dentro da folha | 17 px | 700 | Bricolage |
@@ -89,13 +78,12 @@ Regras: texto sempre em caixa mista, sem caixa alta em rótulos; linhas de até 
 
 ## Forma e espaço
 
-- Raios: 10 px nos cartões e folhas, 6 px em botões e campos, 999 px só em pílulas e interruptores.
-- Sem sombras. A separação vem de bordas de 1 px na cor de linha, como papel sobre mesa.
-- **A folha** (`.paper`): fundo branco, margem vermelha vertical a 46 px da esquerda, recuo interno de 64 px à esquerda.
-  É o elemento mais característico e só aparece em material que o professor imprime ou revisa: folhas de aluno, gabarito, plano.
-  Cartões de interface (formulário, pessoas, estados) ficam sem margem.
-- Espaço entre blocos: 20 a 24 px. Conteúdo alinhado à esquerda; nada centralizado, exceto estados vazios e de carregamento.
-- Em telas de até 640 px a margem vermelha some e a folha ocupa a largura toda, com 18 px de recuo.
+- Raios: 16 px nas folhas, 8 px em botões e campos, 999 px em pílulas e interruptores.
+- Profundidade de papel: folhas, abas, botões e player têm sombra macia verde-tinta (`depth.css`). Sem sombra dura nem
+  gradiente decorativo; dentro da folha, a separação vem de linhas de 2 px na cor areia.
+- **O fichário** (`.folder`): folha branca com abas na borda direita; abaixo de 860 px as abas vão para o topo.
+- **Linhas de aula** (`.session`): marcador colorido, nome, situação com forma e texto, ações à direita.
+- Conteúdo alinhado à esquerda; centralizado só em estados vazios e de carregamento.
 
 ## O elemento memorável: a correção em caneta vermelha
 
@@ -110,6 +98,9 @@ português logo abaixo.
 
 Quase nenhum. Só há movimento que responde a uma ação ou indica espera: o círculo de carregamento, o ponto pulsante de aula em
 processamento, e a troca de aba. Nada de entradas deslizantes, nada de efeito ao passar o mouse em cartões.
+A exceção é a **caneta viva**: com o áudio tocando, a fala atual ganha um fundo claro na cor da pessoa e a correção
+em vermelho é escrita quando a gravação chega ao erro (momento estimado pela posição na frase). Pausado, todas as
+correções voltam a aparecer.
 `prefers-reduced-motion` desliga o que existe.
 
 ## Voz e texto
@@ -138,7 +129,7 @@ da interface são em português do Brasil.
 
 ## Impressão
 
-O PDF sai do imprimir do navegador. Na impressão: tudo em preto sobre branco, sem a margem vermelha, sem cor de fundo, folha
+O PDF sai do imprimir do navegador. Na impressão: tudo em preto sobre branco, sem cor de fundo, folha
 do aluno sem respostas, uma folha por página, enunciados e itens de revisão sem quebra no meio. O título da janela vira o nome
 sugerido do PDF ("Atividades, Ana, 22 de novembro de 2026").
 
@@ -152,9 +143,7 @@ partir de 375 px; contraste mínimo 4,5:1.
 
 - **Painel escuro com roxo e gradiente** (a primeira interface do projeto): parece qualquer produto de análise de dados e não
   diz nada sobre aula.
-- **Papel creme com serifa e terracota:** associa-se de imediato a documentos "gerados por IA".
-- **Símbolo de lista com visto** (a primeira versão do ícone): lê-se como aplicativo de tarefas, e o visto transmite aprovação,
-  quando a Pauta trata de correção. Foi trocado pela margem vermelha do caderno.
+- **Identidade "caderno" azul-tinta com margem vermelha** (a anterior): trocada pelo fichário com a paleta pedida.
 - **Fonte manuscrita para as correções:** aparência de brinquedo e legibilidade pior. A caneta vermelha é sugerida pela cor e
   pela posição acima do trecho.
 - **Vermelho em botões e alertas:** diluiria o único uso com significado.
@@ -164,6 +153,6 @@ partir de 375 px; contraste mínimo 4,5:1.
 | Item | Arquivo |
 |---|---|
 | Tokens, componentes, impressão | `telecom/web/static/styles.css` |
-| Marca no cabeçalho e ícone da aba | `telecom/web/static/index.html` |
-| Correção em ruby, folhas, plano | `telecom/web/static/app.js` |
-| Textos de interface | `telecom/web/static/app.js` (em português, no próprio código) |
+| Logo (`brandMark`), fichário e abas | `telecom/web/static/js/dom.js` |
+| Ícone da aba do navegador | `telecom/web/static/index.html` |
+| Telas e textos | `telecom/web/static/js/views/` |

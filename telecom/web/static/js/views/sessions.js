@@ -3,9 +3,20 @@
 /* Pauta: tela principal "Minhas aulas" (#/). */
 
 import { api } from "../api.js";
-import { h, mount, svgIcon, view } from "../dom.js";
+import { folder, h, mount, svgIcon, tabColor, view } from "../dom.js";
 import { formatDate, formatDuration } from "../format.js";
 import { navigate } from "../router.js";
+
+const TRASH_ICON = ["M3 6h18M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"];
+
+const FILTERS = [
+  ["all", "Todas", () => true],
+  ["done", "Prontas", (s) => s.status === "done"],
+  ["active", "Em andamento", (s) => s.status === "queued" || s.status === "processing"],
+  ["failed", "Falhas", (s) => s.status === "failed"],
+];
+
+const STATUS_COLORS = { done: "var(--green)", processing: "var(--teal)", queued: "var(--teal)", failed: "var(--orange)" };
 
 const STATUS_LABELS = {
   queued: "Na fila",
@@ -21,6 +32,7 @@ export function renderSessions({ me, onNavigate }) {
   let errorMessage = "";
   let sessions = [];
   let retryingId = null;
+  let filter = "all";
 
   function cleanup() {
     if (pollTimer) {
@@ -79,11 +91,43 @@ export function renderSessions({ me, onNavigate }) {
     }
   }
 
-  function render() {
-    const trashIcon = [
-      "M3 6h18M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2",
-    ];
+  function renderRow(s) {
+    const open = (path) => (e) => {
+      e.preventDefault();
+      cleanup();
+      navigate(path);
+    };
+    const path = `/aulas/${s.id}`;
+    const duration = s.audio_seconds ? formatDuration(s.audio_seconds) : "";
 
+    return h("li", { class: "session", style: { "--tab": STATUS_COLORS[s.status] || "var(--sand)" } },
+      h("span", { class: "session-mark", "aria-hidden": "true" }),
+      h("div", {},
+        h("a", { class: "session-name", href: `#${path}`, onClick: open(path) }, s.file_name),
+        h("div", { class: "session-meta" },
+          h("span", { class: "pill", "data-status": s.status }, STATUS_LABELS[s.status] || s.status),
+          s.has_lesson ? h("span", { class: "pill", "data-status": "done" }, "Material pronto") : null,
+          h("span", {}, `Enviada em ${formatDate(s.created_at)}`),
+          duration ? h("span", {}, duration) : null
+        )
+      ),
+      h("div", { class: "session-actions" },
+        s.status === "failed"
+          ? h("button", { class: "button button-sm button-primary", disabled: retryingId === s.id, onClick: () => handleRetry(s) },
+              retryingId === s.id ? "Reenviando..." : "Tentar novamente")
+          : null,
+        s.has_lesson
+          ? h("a", { class: "button button-sm button-primary", href: `#${path}/atividades`, onClick: open(`${path}/atividades`) }, "Ver atividades")
+          : null,
+        h("a", { class: "button button-sm", href: `#${path}`, onClick: open(path) }, "Abrir aula"),
+        h("button", { class: "button button-sm button-ghost", title: "Excluir aula", "aria-label": `Excluir aula ${s.file_name}`, onClick: () => handleDelete(s) },
+          svgIcon(TRASH_ICON))
+      ),
+      s.error ? h("div", { class: "session-error" }, s.error) : null
+    );
+  }
+
+  function render() {
     const usedMin = Math.round(me?.used_minutes_month || 0);
     const billingSuspended = Boolean(me && me.billing_status && me.billing_status !== "active");
     let quotaText = "";
@@ -95,7 +139,7 @@ export function renderSessions({ me, onNavigate }) {
 
     const head = h(
       "div",
-      { class: "page-head", style: { marginBottom: "24px" } },
+      { class: "page-head" },
       h(
         "div",
         {},
@@ -151,8 +195,8 @@ export function renderSessions({ me, onNavigate }) {
     } else if (sessions.length === 0) {
       content = h(
         "div",
-        { class: "card state", style: { padding: "48px 20px" } },
-        h("h2", { style: { fontSize: "20px" } }, "Nenhuma aula ainda. Envie a primeira gravação."),
+        { class: "state" },
+        h("h2", {}, "Nenhuma aula ainda. Envie a primeira gravação."),
         h("p", { class: "hint" }, "Suas gravações processadas e materiais individuais aparecerão aqui."),
         h(
           "a",
@@ -170,153 +214,24 @@ export function renderSessions({ me, onNavigate }) {
         )
       );
     } else {
-      const items = sessions.map((s) => {
-        const isReady = s.status === "done";
-        const isFailed = s.status === "failed";
-        const isActive = s.status === "queued" || s.status === "processing";
-
-        const statusPill = h(
-          "span",
-          { class: "pill", "data-status": s.status },
-          s.status === "processing" ? h("span", { class: "dot", "data-status": "processing", style: { marginRight: "6px" } }) : null,
-          STATUS_LABELS[s.status] || s.status
-        );
-
-        const lessonBadge = s.has_lesson
-          ? h(
-              "span",
-              {
-                class: "pill",
-                style: {
-                  background: "var(--ok-soft)",
-                  color: "var(--ok)",
-                  borderColor: "transparent",
-                },
-              },
-              "Material pronto"
-            )
-          : null;
-
-        const durationStr = s.audio_seconds ? formatDuration(s.audio_seconds) : "";
-
-        return h(
-          "li",
-          {
-            class: "card",
-            style: {
-              padding: "16px 20px",
-              display: "grid",
-              gap: "10px",
-              marginBottom: "12px",
-            },
-          },
-          h(
-            "div",
-            {
-              style: {
-                display: "flex",
-                flexWrap: "wrap",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: "8px",
-              },
-            },
-            h(
-              "div",
-              { style: { display: "flex", alignItems: "center", gap: "10px", minWidth: 0 } },
-              h(
-                "a",
-                {
-                  href: `#/aulas/${s.id}`,
-                  style: {
-                    fontWeight: "700",
-                    fontSize: "18px",
-                    textDecoration: "none",
-                    color: "var(--ink)",
-                    overflowWrap: "anywhere",
-                  },
-                  onClick: (e) => {
-                    e.preventDefault();
-                    cleanup();
-                    navigate(`/aulas/${s.id}`);
-                  },
-                },
-                s.file_name
-              ),
-              statusPill,
-              lessonBadge
-            ),
-            h(
-              "div",
-              { style: { display: "flex", alignItems: "center", gap: "8px" } },
-              h(
-                "a",
-                {
-                  class: "button button-sm",
-                  href: `#/aulas/${s.id}`,
-                  onClick: (e) => {
-                    e.preventDefault();
-                    cleanup();
-                    navigate(`/aulas/${s.id}`);
-                  },
-                },
-                "Abrir aula"
-              ),
-              isFailed
-                ? h(
-                    "button",
-                    {
-                      class: "button button-sm button-primary",
-                      disabled: retryingId === s.id,
-                      onClick: () => handleRetry(s),
-                    },
-                    retryingId === s.id ? "Reenviando..." : "Tentar novamente"
-                  )
-                : null,
-              s.has_lesson
-                ? h(
-                    "a",
-                    {
-                      class: "button button-sm button-primary",
-                      href: `#/aulas/${s.id}/atividades`,
-                      onClick: (e) => {
-                        e.preventDefault();
-                        cleanup();
-                        navigate(`/aulas/${s.id}/atividades`);
-                      },
-                    },
-                    "Ver atividades"
-                  )
-                : null,
-              h(
-                "button",
-                {
-                  class: "button button-sm button-ghost",
-                  title: "Excluir aula",
-                  "aria-label": `Excluir aula ${s.file_name}`,
-                  onClick: () => handleDelete(s),
-                },
-                svgIcon(trashIcon, "dropzone-icon")
-              )
-            )
-          ),
-          h(
-            "div",
-            {
-              class: "hint",
-              style: { display: "flex", gap: "16px", flexWrap: "wrap" },
-            },
-            h("span", {}, `Enviada em ${formatDate(s.created_at)}`),
-            durationStr ? h("span", {}, `Duração: ${durationStr}`) : null,
-            s.error ? h("span", { style: { color: "#8d1424" } }, s.error) : null
-          )
-        );
-      });
-
-      content = h("ul", { style: { listStyle: "none", padding: "0", margin: "0" } }, items);
+      const [, , match] = FILTERS.find(([key]) => key === filter);
+      const items = sessions.filter(match).map(renderRow);
+      content = items.length
+        ? h("ul", { class: "session-list" }, items)
+        : h("div", { class: "state" }, h("p", {}, "Nenhuma aula nesta aba."));
     }
 
-    mount(v, head, billingBanner, content);
+    const tabs = FILTERS.map(([key, label, match], index) =>
+      h("button", {
+        type: "button",
+        class: "folder-tab",
+        "aria-pressed": filter === key ? "true" : "false",
+        style: { "--tab": tabColor(index) },
+        onClick: () => { filter = key; render(); },
+      }, label, h("small", {}, String(sessions.filter(match).length)))
+    );
+
+    mount(v, folder(tabs, head, billingBanner, content));
   }
 
   loadSessions();

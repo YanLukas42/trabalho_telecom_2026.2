@@ -3,9 +3,11 @@
 /* Pauta: tela da aula (#/aulas/<id>). Quem é quem, player e transcrição. */
 
 import { api } from "../api.js";
-import { clear, h, view } from "../dom.js";
+import { clear, folder, h, sessionTabs, view } from "../dom.js";
 import { formatDuration, formatTime } from "../format.js";
 import { navigate } from "../router.js";
+import { followPlayback } from "../follow.js";
+import { fixNote, markup, reviewNote } from "../markup.js";
 
 const SPEAKER_COLORS = ["--s0", "--s1", "--s2", "--s3", "--s4", "--s5"];
 const VIDEO_EXTENSIONS = [".mp4", ".mkv", ".webm"];
@@ -22,10 +24,12 @@ export function renderSession({ id, activeTab = "aula" }) {
   let searchQuery = "";
   let savingParticipants = false;
   let retrying = false;
+  let follower = null;
 
   function cleanup() {
     if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
     if (elapsedTimer) { clearInterval(elapsedTimer); elapsedTimer = null; }
+    follower?.stop();
   }
 
   async function loadData() {
@@ -120,7 +124,7 @@ export function renderSession({ id, activeTab = "aula" }) {
         h("div", { class: "card state", style: { padding: "50px 20px" } },
           h("div", { class: "spinner", "aria-hidden": "true" }),
           h("div", { id: "session-timer", class: "timer" }, formatTime(secondsElapsed)),
-          h("h2", { style: { fontSize: "20px" } }, session.status === "queued" ? "Na fila para transcrição" : "Transcrevendo a aula..."),
+          h("h2", {}, session.status === "queued" ? "Na fila para transcrição" : "Transcrevendo a aula..."),
           h("p", { class: "hint" }, "Você pode sair desta página se quiser. O processamento continua no servidor."),
           h("button", { class: "button button-ghost button-sm", style: { marginTop: "16px" }, onClick: handleDelete }, "Cancelar e excluir aula")
         )
@@ -144,32 +148,6 @@ export function renderSession({ id, activeTab = "aula" }) {
     }
 
     // Aula pronta (done)
-    const navTabs = h(
-      "div",
-      { class: "tabs" },
-      h("a", {
-        class: "tab",
-        "aria-selected": activeTab === "aula" ? "true" : "false",
-        href: `#/aulas/${id}`,
-        onClick: (e) => { e.preventDefault(); navigate(`/aulas/${id}`); },
-      }, "Aula"),
-      h("a", {
-        class: "tab",
-        "aria-selected": activeTab === "atividades" ? "true" : "false",
-        href: `#/aulas/${id}/atividades`,
-        onClick: (e) => { e.preventDefault(); navigate(`/aulas/${id}/atividades`); },
-      },
-        "Atividades",
-        session.has_lesson ? h("span", { class: "tab-badge" }, "pronto") : null
-      ),
-      h("a", {
-        class: "tab",
-        "aria-selected": activeTab === "proxima" ? "true" : "false",
-        href: `#/aulas/${id}/proxima`,
-        onClick: (e) => { e.preventDefault(); navigate(`/aulas/${id}/proxima`); },
-      }, "Próxima aula")
-    );
-
     const head = h(
       "div",
       { class: "page-head" },
@@ -178,11 +156,7 @@ export function renderSession({ id, activeTab = "aula" }) {
         h("p", { class: "hint", style: { marginTop: "4px" } },
           session.audio_seconds ? `Duração: ${formatDuration(session.audio_seconds)}` : ""
         )
-      ),
-      h("button", {
-        class: "button button-sm button-ghost",
-        onClick: handleDelete,
-      }, "Excluir aula")
+      )
     );
 
     // Player
@@ -285,7 +259,7 @@ export function renderSession({ id, activeTab = "aula" }) {
     const peopleCard = h(
       "div",
       { class: "card people" },
-      h("h3", { style: { fontSize: "18px" } }, "Quem é quem"),
+      h("h3", {}, "Quem é quem"),
       h("ul", { class: "people-list" }, peopleItems)
     );
 
@@ -324,6 +298,9 @@ export function renderSession({ id, activeTab = "aula" }) {
     // Lista de transcrição
     const transcriptList = h("ul", { class: "card transcript" });
 
+    follower?.stop();
+    follower = followPlayback(mediaEl, transcriptList, segments);
+
     function updateTranscript() {
       clear(transcriptList);
       const query = searchQuery.trim().toLowerCase();
@@ -355,7 +332,7 @@ export function renderSession({ id, activeTab = "aula" }) {
         }, formatTime(seg.segundos_inicio));
 
         const turnHeader = h("div", {},
-          h("span", { class: "turn-speaker", style: { color: `var(${colorVar})` } }, participant.name || label),
+          h("span", { class: "turn-speaker" }, participant.name || label),
           h("span", { class: "turn-role" }, isTeacher ? "(Professor)" : "(Aluno)")
         );
 
@@ -367,24 +344,28 @@ export function renderSession({ id, activeTab = "aula" }) {
           );
           turnBody = h("div", { class: "turn-text" }, spans);
         } else {
-          turnBody = h("div", { class: "turn-text" }, text);
+          const sheet = (session.lesson?.students || []).find((s) => s.speaker === label);
+          const mistakes = !isTeacher && sheet ? sheet.mistakes || [] : [];
+          const reviews = (result.revisao?.revisoes || []).filter((r) => r.indice_fala === segments.indexOf(seg));
+          turnBody = h("div", { class: "turn-text" }, markup(text, [...mistakes.map(fixNote), ...reviews.map(reviewNote)]));
         }
 
-        const turnEl = h("li", { class: `turn ${isTeacher ? "is-teacher" : ""}` },
+        const turnEl = h("li", { class: `turn ${isTeacher ? "is-teacher" : ""}`, style: { "--speaker": `var(${colorVar})` } },
           timeBtn,
           h("div", { style: { gridColumn: "2" } }, turnHeader, turnBody)
         );
 
+        turnEl.dataset.index = segments.indexOf(seg);
         transcriptList.append(turnEl);
       }
+      follower.sync();
     }
 
     updateTranscript();
 
     v.replaceChildren(
-      head,
-      navTabs,
-      h("div", { class: "panel" }, playerWrapper, peopleCard, toolbar, transcriptList)
+      folder(sessionTabs(id, activeTab, session), head, h("div", { class: "panel" }, playerWrapper, peopleCard, toolbar, transcriptList,
+        h("div", { class: "delete-row" }, h("button", { class: "button button-sm button-ghost", onClick: handleDelete }, "Excluir aula"))))
     );
   }
 

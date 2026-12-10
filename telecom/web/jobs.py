@@ -5,6 +5,8 @@ Persiste sessões via SessionRepository injetado e isola arquivos por tenant.
 # shortcut: arquivos em disco sob output/tenants/, trocar por S3 com URLs assinadas (ADR-0004)
 """
 
+from __future__ import annotations
+
 import json
 import logging
 import os
@@ -372,7 +374,7 @@ class JobService:
                 compact_silence=bool(opts.get("compact_silence", data.get("compact_silence", False))),
                 review=bool(opts.get("review", data.get("review", False))),
             ),
-            status=JobStatus(data["status"]), created_at=data.get("started_at") or 0.0,
+            status=JobStatus(data["status"]), created_at=datetime.fromisoformat(data["created_at"]).timestamp(),
             started_at=data.get("started_at"), finished_at=data.get("finished_at"), error=data.get("error"),
             outputs=outputs, lesson=lesson, participants=data.get("participants_json"),
             audio_seconds=data.get("audio_seconds"), tenant_id=tenant_id, teacher_id=data.get("teacher_id", ""),

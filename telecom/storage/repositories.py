@@ -3,6 +3,8 @@
 # shortcut: SQLite em arquivo local sem RLS, isolamento por tenant_id em toda query (TN-03, ADR-0001)
 """
 
+from __future__ import annotations
+
 import json
 from datetime import datetime, timezone
 from typing import Any

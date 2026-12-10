@@ -3,7 +3,7 @@
 /* Pauta: tela de plano da próxima aula (#/aulas/<id>/proxima). */
 
 import { api } from "../api.js";
-import { h, view } from "../dom.js";
+import { folder, h, sessionTabs, view } from "../dom.js";
 import { printDocuments } from "../print.js";
 import { navigate } from "../router.js";
 
@@ -85,19 +85,8 @@ export function renderPlan({ id }) {
       return;
     }
 
-    const navTabs = h(
-      "div",
-      { class: "tabs" },
-      h("a", { class: "tab", href: `#/aulas/${id}`, onClick: (e) => { e.preventDefault(); navigate(`/aulas/${id}`); } }, "Aula"),
-      h("a", { class: "tab", href: `#/aulas/${id}/atividades`, onClick: (e) => { e.preventDefault(); navigate(`/aulas/${id}/atividades`); } },
-        "Atividades",
-        session?.has_lesson ? h("span", { class: "tab-badge" }, "pronto") : null
-      ),
-      h("a", { class: "tab", "aria-selected": "true", href: `#/aulas/${id}/proxima` }, "Próxima aula")
-    );
-
     if (errorMessage) {
-      v.replaceChildren(navTabs, h("div", { class: "alert" }, errorMessage));
+      v.replaceChildren(folder(sessionTabs(id, "proxima", session), h("div", { class: "alert" }, errorMessage)));
       return;
     }
 
@@ -106,8 +95,8 @@ export function renderPlan({ id }) {
     if (!plan) {
       content = h(
         "div",
-        { class: "card state" },
-        h("h2", { style: { fontSize: "20px" } }, "Nenhum plano gerado ainda"),
+        { class: "state" },
+        h("h2", {}, "Nenhum plano gerado ainda"),
         h("p", { class: "hint" }, "Gere as atividades da aula primeiro para criar o plano da próxima aula."),
         h("a", {
           class: "button button-primary",
@@ -117,15 +106,11 @@ export function renderPlan({ id }) {
         }, "Ir para Atividades")
       );
     } else {
-      const printBtn = h(
-        "div",
-        { style: { display: "flex", justifyContent: "flex-end", marginBottom: "16px" } },
-        h("button", { class: "button", onClick: handlePrintPlan }, "Imprimir plano")
-      );
-      content = h("div", {}, printBtn, renderPlanPaper(plan));
+      content = renderPlanPaper(plan);
     }
 
-    v.replaceChildren(navTabs, content);
+    v.replaceChildren(folder(sessionTabs(id, "proxima", session), h("div", { class: "page-head" }, h("h1", {}, "Próxima aula"),
+      plan ? h("button", { class: "button button-primary", onClick: handlePrintPlan }, "Imprimir plano") : null), content));
   }
 
   loadData();

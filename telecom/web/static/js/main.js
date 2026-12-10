@@ -3,7 +3,7 @@
 /* Pauta: ponto de entrada da aplicação (módulo ES puro, sem bundler). */
 
 import { api } from "./api.js";
-import { clear, h, topbar, view } from "./dom.js";
+import { brandMark, h, topbar, view } from "./dom.js";
 import { navigate, parseRoute } from "./router.js";
 import { renderLogin } from "./views/login.js";
 import { renderPlan } from "./views/plan.js";
@@ -22,14 +22,6 @@ function renderTopbar() {
   const tb = topbar();
   if (!tb) return;
 
-  const brandMark = h(
-    "svg",
-    { class: "brand-mark", viewBox: "0 0 24 24", "aria-hidden": "true" },
-    h("rect", { width: "24", height: "24", rx: "6" }),
-    h("path", { class: "mark-rules", d: "M6 8h12M6 12h12M6 16h7" }),
-    h("path", { class: "mark-tick", d: "M16 15l2 2 3-4" })
-  );
-
   const brand = h(
     "a",
     {
@@ -40,7 +32,7 @@ function renderTopbar() {
         navigate(state.user ? "/" : "/entrar");
       },
     },
-    brandMark,
+    brandMark(),
     h("span", {}, "Pauta")
   );
 
@@ -51,60 +43,17 @@ function renderTopbar() {
 
   const currentHash = window.location.hash || "#/";
 
-  const navLeft = h(
-    "div",
-    { style: { display: "flex", alignItems: "center", gap: "20px" } },
-    brand,
-    h(
-      "a",
-      {
-        class: "topbar-link",
-        style: {
-          color: currentHash === "#/" ? "#fff" : "rgba(255, 255, 255, 0.75)",
-          fontWeight: currentHash === "#/" ? "700" : "500",
-          textDecoration: "none",
-        },
-        href: "#/",
-        onClick: (e) => {
-          e.preventDefault();
-          navigate("/");
-        },
-      },
-      "Minhas aulas"
-    ),
-    h(
-      "a",
-      {
-        class: "topbar-link",
-        style: {
-          color: currentHash === "#/nova" ? "#fff" : "rgba(255, 255, 255, 0.75)",
-          fontWeight: currentHash === "#/nova" ? "700" : "500",
-          textDecoration: "none",
-        },
-        href: "#/nova",
-        onClick: (e) => {
-          e.preventDefault();
-          navigate("/nova");
-        },
-      },
-      "Nova aula"
-    )
-  );
+  const navLink = (href, label) =>
+    h("a", { class: "topbar-link", href, "aria-current": currentHash === href ? "page" : null }, label);
 
-  const schoolName = h(
-    "span",
-    {
-      class: "hint",
-      style: { color: "rgba(255, 255, 255, 0.85)", fontWeight: "600" },
-    },
-    state.user.school || ""
-  );
+  const navLeft = h("div", { class: "nav nav-main" }, brand, navLink("#/", "Minhas aulas"), navLink("#/nova", "Nova aula"));
+
+  const schoolName = h("span", { class: "school" }, state.user.school || "");
 
   const logoutBtn = h(
     "button",
     {
       class: "button button-ghost button-sm",
-      style: { color: "#fff" },
       onClick: async () => {
         try {
           await api.logout();
@@ -121,7 +70,7 @@ function renderTopbar() {
 
   const navRight = h(
     "div",
-    { style: { display: "flex", alignItems: "center", gap: "16px" } },
+    { class: "nav" },
     schoolName,
     logoutBtn
   );

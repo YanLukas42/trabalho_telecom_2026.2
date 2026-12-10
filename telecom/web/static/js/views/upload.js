@@ -169,31 +169,9 @@ export function renderUpload({ config, me }) {
 
     const consentBlock = h(
       "div",
-      {
-        style: {
-          padding: "14px 16px",
-          border: "1.5px solid var(--rule)",
-          borderRadius: "var(--radius-sm)",
-          background: "var(--paper-soft)",
-          display: "grid",
-          gap: "8px",
-        },
-      },
-      h(
-        "label",
-        {
-          style: {
-            display: "flex",
-            alignItems: "flex-start",
-            gap: "10px",
-            fontWeight: "600",
-            cursor: "pointer",
-          },
-        },
-        consentCheckbox,
-        h("span", {}, "Tenho autorização dos alunos (ou dos responsáveis) para gravar e processar esta aula.")
-      ),
-      h("p", { class: "hint", style: { margin: "0", paddingLeft: "26px" } }, "O áudio e o texto da aula são processados pelo Google Gemini.")
+      { class: "consent" },
+      h("label", {}, consentCheckbox, h("span", {}, "Tenho autorização dos alunos (ou dos responsáveis) para gravar e processar esta aula.")),
+      h("p", { class: "hint" }, "O áudio e o texto da aula são processados pelo Google Gemini.")
     );
 
     let progressSection = null;
@@ -220,8 +198,7 @@ export function renderUpload({ config, me }) {
     const form = h(
       "form",
       {
-        class: "card upload",
-        style: { margin: "0 auto" },
+        class: "folder-page upload narrow",
         onSubmit: handleSubmit,
       },
       h("div", { class: "page-head", style: { marginBottom: "4px" } },

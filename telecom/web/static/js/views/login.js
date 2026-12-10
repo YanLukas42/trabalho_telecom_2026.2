@@ -20,7 +20,6 @@ export function renderLogin({ onSuccess }) {
       name: "email",
       id: "login-email",
       class: "search",
-      style: { width: "100%" },
       required: true,
       autocomplete: "username",
       placeholder: "exemplo@escola.com.br",
@@ -32,7 +31,6 @@ export function renderLogin({ onSuccess }) {
       name: "password",
       id: "login-password",
       class: "search",
-      style: { width: "100%" },
       required: true,
       autocomplete: "current-password",
       placeholder: "Sua senha de acesso",
@@ -52,8 +50,7 @@ export function renderLogin({ onSuccess }) {
     const form = h(
       "form",
       {
-        class: "card",
-        style: { maxWidth: "420px", margin: "48px auto", padding: "32px 28px", display: "grid", gap: "20px" },
+        class: "folder-page login-form",
         onSubmit: async (e) => {
           e.preventDefault();
           const email = emailInput.value.trim();
@@ -74,7 +71,7 @@ export function renderLogin({ onSuccess }) {
           }
         },
       },
-      h("h1", { style: { fontSize: "26px", marginBottom: "4px" } }, "Entrar na Pauta"),
+      h("div", { class: "page-head", style: { marginBottom: "0" } }, h("h1", {}, "Entrar na Pauta")),
       h("p", { class: "hint" }, "Use o e-mail e a senha cadastrados pelo administrador da sua escola."),
       errorAlert,
       h("div", { class: "field" },
@@ -88,7 +85,9 @@ export function renderLogin({ onSuccess }) {
       submitBtn
     );
 
-    v.replaceChildren(form);
+    const tabs = h("div", { class: "login-tabs", "aria-hidden": "true" },
+      ["--mustard", "--rose", "--teal"].map((c) => h("span", { style: { "--tab": `var(${c})` } })));
+    v.replaceChildren(h("div", { class: "login" }, form, tabs));
     setTimeout(() => emailInput.focus(), 50);
   }
 

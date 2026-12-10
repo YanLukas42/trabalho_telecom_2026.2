@@ -4,7 +4,7 @@
    Permite gerar material com IA, editar erros e exercícios (US-13) e imprimir em PDF. */
 
 import { api } from "../api.js";
-import { h, mount, view } from "../dom.js";
+import { folder, h, mount, sessionTabs, speakerColor, view } from "../dom.js";
 import { printDocuments } from "../print.js";
 import { navigate } from "../router.js";
 
@@ -17,8 +17,10 @@ const EXERCISE_KINDS = [
   ["short_answer", "Resposta curta"],
 ];
 
+let fieldCount = 0;
 function fld(label, input) {
-  return h("div", { class: "field" }, h("label", {}, label), input);
+  input.id ||= `campo-${++fieldCount}`;
+  return h("div", { class: "field" }, h("label", { for: input.id }, label), input);
 }
 
 export function renderSheets({ id }) {
@@ -135,7 +137,7 @@ export function renderSheets({ id }) {
       )
     );
     printDocuments(`Gabarito, ${session.file_name}`, [
-      h("div", { class: "paper" }, h("div", { class: "paper-head" }, h("h3", {}, `Gabarito — ${session.file_name}`)), h("div", {}, keyItems)),
+      h("div", { class: "paper answer-key" }, h("div", { class: "paper-head" }, h("h3", {}, `Gabarito — ${session.file_name}`)), h("div", {}, keyItems)),
     ]);
   }
 
@@ -143,7 +145,7 @@ export function renderSheets({ id }) {
     let reviewSection;
     if (forEdit) {
       const mistakeItems = (sheet.mistakes || []).map((m, mIdx) =>
-        h("div", { class: "card", style: { padding: "10px", display: "grid", gap: "6px" } },
+        h("div", { class: "card edit-box" },
           fld("Fala do aluno:", h("input", { type: "text", value: m.quote, onInput: (e) => { m.quote = e.target.value; } })),
           fld("Forma correta:", h("input", { type: "text", value: m.correction, onInput: (e) => { m.correction = e.target.value; } })),
           fld("Explicação:", h("input", { type: "text", value: m.explanation, onInput: (e) => { m.explanation = e.target.value; } })),
@@ -184,7 +186,7 @@ export function renderSheets({ id }) {
             }))
           : null;
 
-        return h("div", { class: "card", style: { padding: "12px", display: "grid", gap: "8px" } },
+        return h("div", { class: "card edit-box" },
           fld(`Atividade ${eIdx + 1} - Enunciado:`, h("input", { type: "text", value: ex.prompt, onInput: (e) => { ex.prompt = e.target.value; } })),
           fld("Tipo:", typeSelect),
           optionsField,
@@ -227,7 +229,7 @@ export function renderSheets({ id }) {
       exercisesSection = h("div", {}, h("h4", {}, "Atividades"), h("ol", { class: "exercises" }, exItems));
     }
 
-    return h("div", { class: "paper", style: { marginBottom: "24px" } },
+    return h("div", { class: "paper", id: forEdit ? null : `folha-${sheet.speaker}`, style: { marginBottom: "24px", "--tab": speakerColor(session, sheet.speaker) } },
       h("div", { class: "paper-head" },
         h("h3", {}, studentDisplayName(sheet.speaker)),
         h("span", { class: "hint" }, session.file_name || "Pauta")
@@ -244,17 +246,6 @@ export function renderSheets({ id }) {
       return;
     }
 
-    const navTabs = h(
-      "div",
-      { class: "tabs" },
-      h("a", { class: "tab", href: `#/aulas/${id}`, onClick: (e) => { e.preventDefault(); navigate(`/aulas/${id}`); } }, "Aula"),
-      h("a", { class: "tab", "aria-selected": "true", href: `#/aulas/${id}/atividades` },
-        "Atividades",
-        session.has_lesson ? h("span", { class: "tab-badge" }, "pronto") : null
-      ),
-      h("a", { class: "tab", href: `#/aulas/${id}/proxima`, onClick: (e) => { e.preventDefault(); navigate(`/aulas/${id}/proxima`); } }, "Próxima aula")
-    );
-
     const errorAlert = errorMessage ? h("div", { class: "alert", style: { marginBottom: "16px" } }, errorMessage) : null;
     const successAlert = successMessage ? h("div", { class: "notice", style: { marginBottom: "16px" } }, successMessage) : null;
 
@@ -262,8 +253,8 @@ export function renderSheets({ id }) {
     if (showForm) {
       content = h(
         "form",
-        { class: "card maker", onSubmit: handleGenerate },
-        h("h2", { style: { fontSize: "20px" } }, "Criar atividades e plano"),
+        { class: "maker", onSubmit: handleGenerate },
+        h("h2", {}, "Criar atividades e plano"),
         h("p", { class: "hint" }, "Gera uma folha de atividades sob medida para cada aluno e o plano da próxima aula."),
         fld("Nível da turma:", h("select", {
           id: "lesson-level",
@@ -306,16 +297,24 @@ export function renderSheets({ id }) {
         ),
         !isEditing
           ? h("div", { style: { display: "flex", gap: "8px", flexWrap: "wrap" } },
-              h("button", { class: "button", onClick: printAllSheets }, "Imprimir todas as folhas"),
               h("button", { class: "button button-ghost", onClick: printAnswerKey }, "Imprimir gabarito"),
               h("button", { class: "button button-ghost", onClick: () => { showForm = true; render(); } }, "Gerar de novo")
             )
           : null
       );
-      content = h("div", {}, actionButtons, sheetsList);
+      const chips = h("div", { class: "students" }, (session.lesson?.students || []).map((sheet) =>
+        h("button", {
+          type: "button",
+          class: "student-chip",
+          style: { "--tab": speakerColor(session, sheet.speaker) },
+          onClick: () => document.getElementById(`folha-${sheet.speaker}`)?.scrollIntoView(),
+        }, studentDisplayName(sheet.speaker))
+      ));
+      content = h("div", {}, actionButtons, isEditing ? null : chips, sheetsList);
     }
 
-    mount(v, navTabs, errorAlert, successAlert, content);
+    mount(v, folder(sessionTabs(id, "atividades", session), h("div", { class: "page-head" }, h("h1", {}, "Atividades"),
+      !showForm && !isEditing ? h("button", { class: "button button-primary", onClick: printAllSheets }, "Imprimir todas as folhas") : null), errorAlert, successAlert, content));
   }
 
   loadData();
